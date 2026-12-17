@@ -1,0 +1,81 @@
+name: Daily Weather and News Update
+
+on:
+  schedule:
+    # 7:00 AM IST (UTC+5:30) = 01:30 UTC
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview weather and news without sending email"
+        required: false
+        type: boolean
+        default: false
+      force_send:
+        description: "Send email even if today's digest was already sent"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  daily-weather-news:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore duplicate-prevention state
+        uses: actions/cache@v4
+        with:
+          path: .sent_state.json
+          key: daily-digest-state-${{ github.run_id }}
+          restore-keys: |
+            daily-digest-state-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Weather and News Assistant
+        id: run_app
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          NEWS_API_KEY: ${{ secrets.NEWS_API_KEY }}
+          WEATHER_API_KEY: ${{ secrets.WEATHER_API_KEY }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          if [ "${{ inputs.force_send }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          python app.py $ARGS
+
+      - name: Display execution status
+        if: always()
+        run: |
+          if [ "${{ steps.run_app.outcome }}" = "success" ]; then
+            echo "Status: Weather Forecast and News Update completed successfully."
+            echo "### Daily Weather & News Update: Success" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Status: Weather Forecast and News Update failed."
+            echo "### Daily Weather & News Update: Failed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f .sent_state.json ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat .sent_state.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi

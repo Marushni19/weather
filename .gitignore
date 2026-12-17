@@ -1,7 +1,9 @@
 .env
 .env.*
 !.env.example
+.sent_state.json
 .weather_agent_settings.json
+preview_email.html
 __pycache__/
 *.py[cod]
 .venv/
